@@ -272,6 +272,13 @@ def _native_values(
 
 async def native_create_ticket(request: Request, service: str, method: str):
     values = await _request_values(request)
+    log.warning(
+        "CreateTicket auth diagnostic: path=%s fields=%s authorization=%s session_ticket=%s",
+        request.url.path,
+        sorted(values.keys()),
+        bool(request.headers.get("authorization")),
+        bool(request.headers.get("ros-sessionticket") or request.headers.get("sessionticket")),
+    )
     user = _require_user(request, values)
     if not user:
         return _xml_error(401, 401, "A valid account token is required")
