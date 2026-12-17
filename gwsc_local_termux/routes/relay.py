@@ -156,3 +156,38 @@ async def relay_status(current_user: Dict[str, Any] = Depends(get_current_user))
         for peer in relay_registry.peers_for_account(current_user["id"])
     ]
     return {"peers": peers, "registry": relay_registry.stats()}
+
+
+@router.get("/internal/relay/peers")
+async def internal_relay_peers(request: Request):
+    import hmac
+    import os
+    from fastapi import HTTPException
+
+    expected = os.getenv("GWSC_RELAY_SYNC_TOKEN", "").strip()
+    supplied = request.headers.get("authorization", "")
+    supplied = supplied[7:].strip() if supplied.startswith("Bearer ") else ""
+
+    if not expected or not supplied or not hmac.compare_digest(expected, supplied):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+    with closing(get_db()) as conn:
+        rows = conn.execute(
+            """
+            SELECT account_id, session_id, address, udp_port, last_seen
+            FROM relay_peers
+            """
+        ).fetchall()
+
+    return {
+        "peers": [
+            {
+                "account_id": row["account_id"],
+                "session_id": row["session_id"],
+                "address": row["address"],
+                "udp_port": row["udp_port"],
+                "last_seen": row["last_seen"],
+            }
+            for row in rows
+        ]
+    }
